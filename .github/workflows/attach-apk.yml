@@ -5,8 +5,8 @@ on:
       tag:
         description: release tag
         required: true
-      url:
-        description: apk url
+      path:
+        description: apk path in repo
         required: true
       name:
         description: asset name
@@ -17,13 +17,18 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: download
-        run: curl -fsSL -o /tmp/app.apk "${{ inputs.url }}" && ls -l /tmp/app.apk
+      - uses: actions/checkout@v4
       - name: upload
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload "${{ inputs.tag }}" "/tmp/app.apk#${{ inputs.name }}" --clobber --repo "${{ github.repository }}"
+        run: gh release upload "${{ inputs.tag }}" "${{ inputs.path }}#${{ inputs.name }}" --clobber --repo "${{ github.repository }}"
       - name: verify
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release view "${{ inputs.tag }}" --json assets --jq '.assets[] | "\(.name) \(.size)"' --repo "${{ github.repository }}"
+      - name: drop dist
+        run: |
+          git rm -r --ignore-unmatch "${{ inputs.path }}"
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name=liuli-ci -c user.email=ci@local commit -m "chore: drop staged apk"
+          git push
